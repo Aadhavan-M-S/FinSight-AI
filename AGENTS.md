@@ -8,6 +8,8 @@ Single-document and multi-document research must enforce scope server-side at ev
 
 Run functional checks before claiming readiness. Preserve useful existing files. Keep uploaded reports, secrets, datasets, databases, model weights, and generated indexes out of Git.
 
+Keep `learning.md` current when project decisions, verified fixes, or measured results change. Use short bullet points and include the evaluation protocol and denominator with each new score.
+
 Keep benchmark installations, records, and run history separate from user documents. Install publisher splits only on explicit request. Model inputs may contain the question, prior question text, and independent source passages. Reference answers, annotated relevance, and reference programs are reserved for scoring and review. Label evaluation protocols and coverage before interpreting scores. Research publication remains outside Phase 8.
 
 Use direct local startup with uv and Node.js. The owner's current local deployment choice supersedes container packaging in the original specification.
