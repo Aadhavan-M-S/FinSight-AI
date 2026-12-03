@@ -50,6 +50,12 @@ class RunRequest(BaseModel):
     provider: Literal["groq"] | None = None
 
 
+class LabRequest(BaseModel):
+    variant: Literal["windows", "hybrid"] = "windows"
+    limit: int = Field(default=5, ge=1, le=30)
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
 class Finding(BaseModel):
     question_id: str
     question: str

@@ -49,6 +49,15 @@ After pulling Phase 8, rerun the locked backend installation and restart both se
 
 Select **Run evaluation** within an installed split. BM25 retrieval runs work locally without an API key. Supported numerical and QA tasks use your configured Groq key, with a small request budget. Open **Evaluation runs** to inspect evidence, predictions, references, and export JSON or CSV. [Dataset details and evaluation protocols](docs/BENCHMARKS.md)
 
+## Filing analysis
+
+- **Statement Checks** reconciles the balance sheet and cash roll-forward for a selected filing and fiscal year. Inspect the calculated difference, rounding tolerance, and source figures.
+- **Revenue Drivers** builds a waterfall using a filing's product or services disclosure. It checks the breakdown against both reported revenue totals and supports questions about contributions and declines.
+- **Filing Change Tracker** compares Item 1A risk factors from two SEC filings for the same company. Filter added, removed, revised, and moved passages, then ask for before-and-after evidence on a topic.
+- **Retrieval Lab** compares whole-page BM25 with shorter passages or hybrid retrieval and reranking. Install the FinanceBench public split in Benchmark Library first. [Comparison protocol](docs/BENCHMARKS.md#retrieval-lab)
+
+The filing tools reuse the existing PDF index and source viewer. Their analysis and scoped follow-ups run locally without a Groq key. Your existing Groq setup continues to power qualitative Document chat and Multi-document research. Use **Reprocess** in Document library to refresh an older filing's extraction when source rows are missing.
+
 ## Verify
 
 ```bash

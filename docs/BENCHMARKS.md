@@ -33,6 +33,14 @@ These are local smoke and diagnostic protocols. The run label records the unit o
 
 The benchmark runner reuses FinSight's BM25, RRF, embedding and reranking models, Groq transport, and numeric parsing. Hybrid mode requires working model downloads or caches. Questions and retrieved excerpts are the only data sent to Groq. Reference answers, annotated passages, reference programs, and prior reference answers remain outside the model input. Ranking starts from the allowed report or record context and avoids using reference labels to pick candidates. Failures, unscored cases, and missing evidence are visible.
 
+## Retrieval Lab
+
+The Lab compares whole-page BM25 with either BM25 over 160-word passages with 40-word overlap or hybrid retrieval with reranking. The passage method keeps the highest-ranked matching passage for each page. Both sides rank only the publisher-designated filing for each question. Choose up to 30 eligible questions in release order or imported file order and a cutoff up to 20 unique pages.
+
+The Lab reports macro recall, precision, MRR, and nDCG at the chosen cutoff, using publisher-annotated relevant page IDs. Precision uses K slots per question even when fewer pages match. Each reported comparison uses the same scored questions on both sides. Failed downloads, model failures, and unmapped annotations are shown separately. Per-question results and exports include both rankings, and exports include ranking time without PDF download or extraction. Model loading can affect hybrid ranking times.
+
+These comparisons measure retrieval on the tested sample. Start with the public FinanceBench split and the shorter-passage method for an offline comparison after the source filings have been cached. Hybrid uses the configured local embedding and reranking models.
+
 ## API
 
 All routes use the `/api/v1` prefix.
@@ -42,5 +50,5 @@ All routes use the `/api/v1` prefix.
 | Dataset catalog | `GET /benchmarks`, `GET /benchmarks/{id}`, `GET /benchmarks/{id}/status`, `GET /benchmarks/{id}/splits` |
 | Manage data | `POST /benchmarks/{id}/install`, `POST /benchmarks/{id}/import`, `DELETE /benchmarks/{id}/installation` |
 | Browse | `GET /benchmarks/{id}/samples`, `GET /benchmarks/{id}/samples/{question_id}`, `GET /benchmarks/{id}/filings/{filing}` |
-| Evaluate | `POST /evaluations/run`, `GET /evaluations`, `GET /evaluations/{run_id}`, `POST /evaluations/{run_id}/cancel` |
+| Evaluate | `POST /evaluations/run`, `POST /evaluations/lab`, `GET /evaluations`, `GET /evaluations/{run_id}`, `POST /evaluations/{run_id}/cancel` |
 | Review and export | `GET /evaluations/{run_id}/results`, `GET /evaluations/{run_id}/export?format=json\|csv` |

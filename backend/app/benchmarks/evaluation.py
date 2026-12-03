@@ -29,7 +29,7 @@ from ..retrieval import (
 from .adapters import pdf_url
 from .catalog import CATALOG, MIB
 from .library import dataset_or_404, jobs_lock, verify_available, verify_split
-from .schemas import Finding, Passage, Record, RunRequest
+from .schemas import Finding, LabRequest, Passage, Record, RunRequest
 from .scoring import Prediction, answer_metrics, evaluate_program, retrieval_metrics
 from .sources import Asset, SourceError, download
 from .store import ACTIVE_RUN, store
@@ -293,7 +293,7 @@ def update_state(run_id, state, error=None):
         )
 
 
-def execute_run(run_id, config, identifiers):
+def execute_run(run_id, config, identifiers, evaluator=None):
     try:
         if lookup(run_id)["cancel_requested"]:
             update_state(run_id, "cancelled")
@@ -318,7 +318,7 @@ def execute_run(run_id, config, identifiers):
                 record = store.sample(config.dataset_id, config.split, identifier)
                 if record is None:
                     raise EvaluationError("The installed question became unavailable during the run.")
-                finding = evaluate_record(record, config, corpus, provider)
+                finding = (evaluator or evaluate_record)(record, config, corpus, provider)
                 with store.connect() as db:
                     db.execute(
                         "INSERT INTO predictions VALUES (?,?,?,?,?)",
@@ -395,6 +395,11 @@ def start(config: RunRequest):
         raise HTTPException(422, "Set GROQ_API_KEY and select Groq for this task.")
     elif config.limit > MAX_GROQ_QUESTIONS:
         raise HTTPException(422, f"Groq runs are limited to {MAX_GROQ_QUESTIONS} questions.")
+    return enqueue_run(config)
+
+
+def enqueue_run(config, task=None, extra=None, evaluator=None):
+    dataset = dataset_or_404(config.dataset_id)
     with jobs_lock:
         verify_available(dataset.id, config.split)
         install = store.installation(dataset.id, config.split)
@@ -418,6 +423,7 @@ def start(config: RunRequest):
             "groq_completion_budget": len(identifiers) if config.provider else 0,
             "groq_request_budget_including_retries": MAX_GROQ_REQUESTS if config.provider else 0,
             "groq_max_retries_per_request": settings.groq_max_retries if config.provider else 0,
+            **(extra or {}),
         }
         with store.connect() as db:
             active = db.execute("SELECT 1 FROM runs WHERE state IN ('queued','running') LIMIT 1").fetchone()
@@ -433,21 +439,54 @@ def start(config: RunRequest):
                     dataset.id,
                     config.split,
                     install["revision"],
-                    config.task,
+                    task or config.task,
                     json.dumps(options),
                     len(identifiers),
                     now(),
                 ),
             )
-        executor.submit(execute_run, run_id, config, identifiers)
+        executor.submit(execute_run, run_id, config, identifiers, evaluator)
     return run(run_id)
 
 
+@router.post("/lab", status_code=202)
+def start_lab(request: LabRequest):
+    from .lab import WINDOW_STRIDE, WINDOW_WORDS, evaluate_pair
+
+    config = RunRequest(
+        dataset_id="financebench",
+        split="open_source",
+        task="retrieval",
+        limit=request.limit,
+        top_k=request.top_k,
+        retrieval="bm25",
+    )
+    extra = {
+        "protocol": "paired_designated_filing_pdf_pages",
+        "variant": request.variant,
+        "baseline": "page_bm25",
+    }
+    if request.variant == "windows":
+        extra.update(window_words=WINDOW_WORDS, window_stride=WINDOW_STRIDE)
+    else:
+        extra.update(embedding_model=settings.embedding_model, reranker_model=settings.reranker_model)
+
+    def compare(record, options, corpus, _provider):
+        return evaluate_pair(record, options, corpus, request.variant)
+
+    return enqueue_run(config, task="retrieval_lab", extra=extra, evaluator=compare)
+
+
 @router.get("")
-def runs(limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0)):
+def runs(
+    limit: int = Query(30, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    task: Literal["retrieval", "numerical", "qa", "retrieval_lab"] | None = None,
+):
     with store.connect() as db:
         rows = db.execute(
-            "SELECT * FROM runs ORDER BY started_at DESC LIMIT ? OFFSET ?", (limit, offset)
+            "SELECT * FROM runs WHERE (? IS NULL OR task=?) ORDER BY started_at DESC LIMIT ? OFFSET ?",
+            (task, task, limit, offset),
         ).fetchall()
     return summaries(rows)
 

@@ -383,7 +383,7 @@ function RunPanel({ item, refresh }: { item: Run; refresh: () => Promise<void> }
     <ErrorNotice message={error || item.error || ''}/>
     {Object.keys(item.metrics).length > 0 ? <dl className="benchmark-meta">
       {Object.entries(item.metrics).map(([name, value]) => <div className="benchmark-metric" key={name}>
-        <dt>{title(name)}</dt><dd><b>{score(value)}</b> · {item.metric_counts[name]} eligible records</dd>
+        <dt>{title(name)}</dt><dd><b>{name.endsWith('_ms') ? value.toFixed(1) + ' ms' : score(value)}</b> · {item.metric_counts[name]} eligible records</dd>
       </div>)}
     </dl> : <p className="notice">No measures have been recorded for this run.</p>}
     <details><summary>Run configuration</summary><pre>{show(item.config)}</pre></details>

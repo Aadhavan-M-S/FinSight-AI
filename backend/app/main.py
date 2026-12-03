@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from . import models  # noqa: F401
+from .analysis.routes import router as analysis_router
 from .benchmarks.catalog import CATALOG, MIB
 from .benchmarks.evaluation import router as evaluations_router
 from .benchmarks.library import router as benchmarks_router
@@ -96,6 +97,7 @@ def system_status():
 
 api.include_router(documents_router)
 api.include_router(financial_router)
+api.include_router(analysis_router)
 api.include_router(retrieval_router)
 api.include_router(chat_router)
 api.include_router(benchmarks_router)

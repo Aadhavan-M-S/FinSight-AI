@@ -1,5 +1,16 @@
 # Implementation progress
 
+## Filing analysis and Retrieval Lab
+
+- Statement Checks reconciles primary balance sheet and cash flow figures using Decimal and the reported rounding precision. Revenue Drivers attributes revenue changes using product or services disclosures that agree with both primary revenue totals.
+- Filing Change Tracker compares bounded SEC Item 1A sections for the same company. Revenue Drivers and Filing Change Tracker support scoped follow-up questions with source citations. Retrieval Lab measures two retrieval methods against the same publisher filing pages and relevance annotations.
+- Apple and Microsoft FY2022 passed all four balance sheet and cash checks with zero differences. Apple's five product and service rows explained the full $28.511B FY2021–FY2022 revenue increase. Comparing Apple's two filings produced cited supply-chain passages from both years.
+- Headless Chromium verified all four sections, PDF navigation, both follow-up forms, Lab run creation and JSON export, and mobile navigation. The 30-question CSV included both rankings for every question. Ruff, 13 backend tests, the frontend production build, and the original Apple/Microsoft PDF and chat smoke test passed.
+- The extraction tests cover spaced percentages and malformed rows. Reprocessing Microsoft also verified its cash flow heading and line-item labels.
+- The first 30 public FinanceBench questions scored on both sides at a cutoff of five. Whole-page BM25 and shorter passages each produced 16.67% recall and 3.33% precision. MRR increased from 0.1233 to 0.1278 and nDCG from 0.1339 to 0.1377. These are prefix-sample retrieval scores. Live hybrid model weights and Groq generation remain unverified in this environment.
+
+[Lab protocol](BENCHMARKS.md#retrieval-lab)
+
 ## Phase 8 — Benchmark Library
 
 - Added on-demand split installation and import, seven catalog entries, source and license details, paginated records, and source PDF navigation for FinanceBench. Benchmarks and evaluation runs have separate local storage.

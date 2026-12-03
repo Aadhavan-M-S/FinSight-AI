@@ -12,6 +12,8 @@
 - **PDF to evidence** — PyMuPDF and pdfplumber extract text and financial tables. We preserve page numbers, fiscal periods, and table context so answers can point back to the filing. [Data pipeline](docs/DATA_PIPELINE.md)
 - **Search** — BM25 matches keywords. Hybrid mode adds semantic matches from BGE embeddings and FAISS, combines both rankings, then reranks candidates with a cross-encoder. Search stays within the selected reports. [Retrieval](docs/RETRIEVAL.md)
 - **Answers and calculations** — Groq can use retrieved excerpts to answer qualitative questions. Financial calculations use Decimal and check that the figures have compatible units, periods, currencies, and reporting bases. [Financial reasoning](docs/FINANCIAL_REASONING.md)
+- **Filing analysis** — Statement Checks, Revenue Drivers, and Filing Change Tracker reuse the PDF index. Statement Checks reconciles reported totals. Revenue Drivers validates a product or services breakdown against two reported totals. Filing Change Tracker pairs Item 1A passages by wording and order.
+- **Where questions help** — Revenue Drivers answers questions about the selected breakdown. Filing Change Tracker retrieves before-and-after passages from the selected filings. Both use local code and cite the source PDF.
 - **Evaluation isolation** — The evaluator keeps publisher reference answers, relevance labels, and reference programs out of model input. Benchmark records and runs have their own local storage. [Benchmark guide](docs/BENCHMARKS.md)
 
 ## What we tested and measured
@@ -20,7 +22,12 @@
 - **Real filing smoke test** — Apple FY2022 revenue matched **$394.328 billion**, with a citation to PDF page **32**. FY2021 to FY2022 revenue growth matched **7.793788%** for Apple and **17.956071%** for Microsoft. Growth is `(current revenue − prior revenue) ÷ prior revenue × 100`. [Smoke test assertions](scripts/smoke.py)
 - **FinQA development split** — BM25 over publisher text and table rows, first **5** questions in release order, top **5** results each. **Recall@5 63.33%**, **Precision@5 28.00%** (7 relevant hits across 25 slots), **MRR@5 0.6500**, **nDCG@5 0.6059**.
 - **FinanceBench public release** — BM25 over each question's designated filing pages, first **3** questions in release order, top **5** pages each. **Recall@5 0%**, **Precision@5 0%** (0 relevant hits across 15 slots), **MRR@5 0**, **nDCG@5 0**.
-- **What the numbers cover** — Both runs were small retrieval checks with zero failed or unscored questions. Precision@5 was calculated from the returned evidence IDs. Live Groq answer accuracy, numeric accuracy on benchmark predictions, and citation precision remain unmeasured. [Evaluation protocols](docs/BENCHMARKS.md)
+- **Statement checks on two real FY2022 filings** — **4/4** reconciled with a zero difference. Apple reported **$24.977B** closing cash on PDF page **36**. Microsoft reported **$13.931B** on PDF page **60**, including a **−$141M** exchange-rate effect.
+- **Apple FY2021 → FY2022 revenue** — The five product and service rows on PDF page **40** reconciled to the **$28.511B** revenue increase. iPhone added **$13.516B** and iPad fell **$2.570B**. Each category's share is its signed change divided by the total change.
+- **Apple FY2021 → FY2022 risk factors** — The comparison flagged **7 added, 2 removed, 33 revised, and 2 moved** passages, with **83 unchanged**. Counts are algorithm output for one filing pair. The supply-chain follow-up returned source evidence from both years.
+- **Retrieval Lab browser smoke** — First **5** public FinanceBench questions, cutoff **5**, whole-page BM25 vs 160-word passages with 40-word overlap. Both returned **1 relevant hit across 25 slots** (**4% precision**, **20% recall**). That page moved from rank **5** to **1**, raising **MRR 0.0400 → 0.2000** and **nDCG 0.0774 → 0.2000**. All **5/5** pairs scored.
+- **Retrieval Lab expanded check** — First **30** public FinanceBench questions, with the same methods and top **5** pages. All **30/30** pairs scored. Both had **16.67% recall** and **3.33% precision** (**5 hits across 150 slots**). MRR moved **0.1233 → 0.1278**, nDCG **0.1339 → 0.1377**, and mean ranking time **64.0 → 175.1 ms**. On this sample the smaller passages ranked evidence slightly better while taking about **2.7×** as long. [Lab protocol](docs/BENCHMARKS.md#retrieval-lab)
+- **What the numbers cover** — These scores measure retrieval on samples in publisher order. Live Groq answer accuracy, numeric accuracy on benchmark predictions, and citation precision remain unmeasured. [Evaluation protocols](docs/BENCHMARKS.md)
 
 ## How we calculate the scores
 
@@ -34,7 +41,9 @@
 
 - **Native browser writes failed with HTTP 403** — Vite rewrote the request host, so FastAPI rejected the request. We preserved the browser host. Benchmark run creation and PDF upload passed afterward, and cross-origin writes still returned **403**. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
 - **Revenue could be confused with segment figures** — We prioritize figures from primary financial statements when resolving facts. The Apple and Microsoft smoke test checks the resulting values and growth. [Financial reasoning](docs/FINANCIAL_REASONING.md)
-- **FinanceBench page retrieval missed the evidence** — Inspect the missed rankings, then compare BM25 with hybrid retrieval and reranking on the same questions and cutoff. A before-and-after run will show whether retrieval improved.
+- **PDF extraction stalled on spaced percentages** — The old row matcher could spend minutes on one malformed line. We now read the expected number of cells in order and reject leftover text. Apple FY2021 indexed successfully afterward.
+- **Statement headings vary across issuers** — Microsoft uses “Cash Flows Statements” and “Net cash from operations.” Supporting those labels let the FY2022 cash roll-forward include the correct rows without loosening the dated-statement requirement.
+- **FinanceBench page retrieval missed most evidence in the smoke run** — Use the paired rankings to inspect individual misses. A live hybrid comparison with the same questions is still open.
 - **Live evaluation is still open** — Run Groq QA and numeric evaluations with a configured key. Live release checks for FinDER, DocFinQA, and MultiHiertt also remain open. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
 
 ## What to record next time

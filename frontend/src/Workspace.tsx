@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight, ArrowUp, BookOpen, ChartNoAxesCombined, CheckCircle2, ChevronRight, CircleHelp,
-  FileSearch, Files, FileText, FlaskConical, History, LayoutDashboard, Menu, Plus, RefreshCw, Search, Trash2, UploadCloud,
+  FileSearch, Files, FileText, FlaskConical, History, LayoutDashboard, ListChecks, Menu, Plus, RefreshCw,
+  Search, Split, Trash2, TrendingUp, UploadCloud,
 } from 'lucide-react'
 import { api, amount, date, json, label, upload, type Citation, type Message, type Mode, type Report,
   type Session, type Status } from './api'
@@ -10,6 +11,8 @@ import type { ViewerSource } from './PdfViewer'
 const Comparison = lazy(() => import('./Comparison'))
 const Benchmarks = lazy(() => import('./BenchmarkLibrary'))
 const PdfViewer = lazy(() => import('./PdfViewer'))
+const FinancialAnalysis = lazy(() => import('./FinancialAnalysis'))
+const RetrievalLab = lazy(() => import('./RetrievalLab'))
 
 const navigation = [
   { id: 'overview', title: 'Overview', icon: LayoutDashboard, description: 'Manage your financial research in one workspace.' },
@@ -19,6 +22,10 @@ const navigation = [
   { id: 'compare', title: 'Company comparison', icon: ChartNoAxesCombined, description: 'Compare source-linked figures across companies and fiscal years.' },
   { id: 'history', title: 'Research history', icon: History, description: 'Find and reopen your saved conversations.' },
   { id: 'benchmarks', title: 'Benchmark Library', icon: FlaskConical, description: 'Explore publisher datasets and measure performance on controlled financial tasks.' },
+  { id: 'statement-checks', title: 'Statement Checks', icon: ListChecks, description: 'Reconcile reported balance sheet and cash flow totals.' },
+  { id: 'revenue-drivers', title: 'Revenue Drivers', icon: TrendingUp, description: 'See how disclosed product and service categories contributed to a change in revenue.' },
+  { id: 'filing-changes', title: 'Filing Change Tracker', icon: Split, description: 'Compare changes to risk disclosures across filings from the same company.' },
+  { id: 'retrieval-lab', title: 'Retrieval Lab', icon: Search, description: 'Compare two retrieval methods on the same filing questions.' },
 ] as const
 type Page = typeof navigation[number]['id']
 const reportName = (report: Report) => report.company_name || report.filename
@@ -145,6 +152,13 @@ export default function Workspace() {
             {page === 'compare' && <Suspense fallback={<p role="status" className="notice">Loading comparison…</p>}><Comparison reports={reports} cite={cite}/></Suspense>}
             {page === 'history' && <HistoryList sessions={sessions} reports={reports} open={open} refresh={refresh}/>}
             {page === 'benchmarks' && <Suspense fallback={<p role="status" className="notice">Loading benchmarks…</p>}><Benchmarks groqConfigured={!!status?.groq_key_configured}/></Suspense>}
+            {(page === 'statement-checks' || page === 'revenue-drivers' || page === 'filing-changes') &&
+              <Suspense fallback={<p role="status" className="notice">Loading analysis…</p>}>
+                <FinancialAnalysis key={page} page={page} reports={reports} cite={cite} goLibrary={() => go('library')}/>
+              </Suspense>}
+            {page === 'retrieval-lab' && <Suspense fallback={<p role="status" className="notice">Loading retrieval lab…</p>}>
+              <RetrievalLab goBenchmarks={() => go('benchmarks')}/>
+            </Suspense>}
           </div>
           {source && <Suspense fallback={<p role="status" className="notice">Loading viewer…</p>}><PdfViewer source={source} onClose={() => setSource(undefined)}/></Suspense>}
         </div>}

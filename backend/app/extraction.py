@@ -8,13 +8,14 @@ import pymupdf
 from .config import settings
 
 YEAR = re.compile(r"\b(?:FY\s*)?(20\d{2}|19\d{2})\b", re.I)
-NUMBER = r"(?:\(?[−\-]?\d[\d,]*(?:\.\d+)?\)?%?|[—–-])"
-ROW = re.compile(rf"^\s*(?P<label>.*?[A-Za-z].*?)\s{{2,}}(?P<values>(?:\$?\s*{NUMBER}\s*)+)$")
+NUMBER = r"(?:\(?[−\-]?\d[\d,]*(?:\.\d+)?\)?(?:[ \t]*%)?|[—–-])"
+COLUMN_GAP = re.compile(r"[ \t]{2,}")
+NUMERIC_CELL = re.compile(rf"[ \t]*\$?[ \t]*(?P<value>{NUMBER})(?=\s|$)")
 CURRENCY = re.compile(r"\b(?:USD|INR|US dollars|U\.S\. dollars|Indian rupees)\b|₹", re.I)
 SCALE = re.compile(r"\bin\s+(crores?|lakhs?|millions?|billions?|thousands?)\b", re.I)
 STATEMENT = re.compile(
     r"^(?:(?:consolidated|standalone|separate|condensed)\s+)*(?:"
-    r"(?:income|profit and loss|cash flow) statements?|balance sheets?|"
+    r"(?:income|profit and loss|cash flows?) statements?|balance sheets?|"
     r"statements? of (?:operations|income|cash flows?|financial position|profit and loss|earnings))$",
     re.I,
 )
@@ -51,6 +52,28 @@ def year_header(line: str):
     return []
 
 
+def numeric_row(line: str, columns: int):
+    line = line.strip()
+    for gap in COLUMN_GAP.finditer(line):
+        label = line[: gap.start()]
+        if not re.search(r"[A-Za-z]", label):
+            continue
+        values = []
+        cursor = gap.end()
+        # Consume whole cells in order so a failed suffix cannot backtrack over the rest of the row.
+        while cursor < len(line) and len(values) < columns:
+            cell = NUMERIC_CELL.match(line, cursor)
+            if cell is None:
+                break
+            values.append(cell["value"].replace(" ", "").replace("\t", ""))
+            cursor = cell.end()
+        if len(values) == columns and cursor == len(line):
+            return normalize(label), values
+        if values:
+            return None
+    return None
+
+
 def line_tables(page, lines: list[str]):
     years, rows = [], []
     for index, line in enumerate(lines):
@@ -60,12 +83,10 @@ def line_tables(page, lines: list[str]):
                 yield years, rows
                 rows = []
             years = header
-        elif years and (match := ROW.fullmatch(line)):
-            values = re.findall(NUMBER, match["values"])
-            if len(values) == len(years):
-                label = normalize(match["label"])
-                boxes = [list(rect) for rect in page.search_for(label)][:3]
-                rows.append((label, values, boxes, "%" in match["values"], index))
+        elif years and (matched := numeric_row(line, len(years))):
+            label, values = matched
+            boxes = [list(rect) for rect in page.search_for(label)][:3]
+            rows.append((label, values, boxes, any("%" in value for value in values), index))
     if rows:
         yield years, rows
 
