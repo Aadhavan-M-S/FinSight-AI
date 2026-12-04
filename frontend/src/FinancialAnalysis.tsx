@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, json, type Citation, type Report } from './api'
+import { AgentReview, type AgentAnswer } from './AgentReview'
 import './benchmark.css'
 
 export type AnalysisPage = 'statement-checks' | 'revenue-drivers' | 'filing-changes'
@@ -21,9 +22,8 @@ type Change = { status: string; before: Citation | null; after: Citation | null;
 type ChangeList = {
   earlier_year: number; later_year: number; counts: Record<string, number>; changes: Change[]
 }
-type Answer = { answer: string; citations: Citation[] }
 type Params = Record<string, string | number | null>
-type Payload = { checks: Check[] } | Bridge | ChangeList
+type Payload = { checks: Check[]; review: AgentAnswer } | Bridge | ChangeList
 type OpenCitation = (citation: Citation) => void
 
 export function numberLabel(value: string, currency = '') {
@@ -107,7 +107,13 @@ export default function FinancialAnalysis({ page, reports, cite, goLibrary }: {
       </fieldset>
     </form>
     {failure && <p className="notice error" role="alert">{failure}</p>}
-    {result && 'checks' in result.data && <Checks checks={result.data.checks} cite={cite}/>}
+    {result && 'checks' in result.data && <>
+      <Checks checks={result.data.checks} cite={cite}/>
+      <section className="panel benchmark">
+        <h2>Statement check review</h2>
+        <AgentReview result={result.data.review} cite={cite}/>
+      </section>
+    </>}
     {result && 'rows' in result.data && <>
       <RevenueResult bridge={result.data} cite={cite}/>
       <Questions endpoint={page} params={result.params} cite={cite}
@@ -221,7 +227,7 @@ function Questions({ endpoint, params, cite, examples }: {
   endpoint: AnalysisPage; params: Params; cite: OpenCitation; examples: string[]
 }) {
   const [question, setQuestion] = useState('')
-  const [answers, setAnswers] = useState<(Answer & { question: string })[]>([])
+  const [answers, setAnswers] = useState<(AgentAnswer & { question: string })[]>([])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   async function ask(event: FormEvent) {
@@ -229,19 +235,17 @@ function Questions({ endpoint, params, cite, examples }: {
     if (!question.trim()) return
     setBusy(true); setFailure('')
     try {
-      const response = await api<Answer>('/analysis/' + endpoint + '/ask', json('POST', { ...params, question }))
+      const response = await api<AgentAnswer>('/analysis/' + endpoint + '/ask', json('POST', { ...params, question }))
       setAnswers(current => [...current, { ...response, question }])
       setQuestion('')
     } catch (err) { setFailure((err as Error).message) } finally { setBusy(false) }
   }
   return <section className="panel benchmark">
-    <h2>Ask about these results</h2>
+    <h2>Ask the agent about these results</h2>
     <div className="actions flex-wrap">{examples.map(example =>
       <button type="button" className="outline" key={example} disabled={busy} onClick={() => setQuestion(example)}>{example}</button>)}</div>
     <div aria-live="polite">{answers.map((answer, index) => <article className="message" key={index}>
-      <b>{answer.question}</b><p>{answer.answer}</p>
-      <div className="actions flex-wrap">{[...new Map(answer.citations.map(item => [item.id, item])).values()].map(item =>
-        <Source key={item.id} item={item} cite={cite}/>)}</div>
+      <b>{answer.question}</b><AgentReview result={answer} cite={cite}/>
     </article>)}</div>
     <form className="form-row" onSubmit={ask}>
       <label>Question<input value={question} maxLength={500} disabled={busy} onChange={event => setQuestion(event.target.value)}/></label>

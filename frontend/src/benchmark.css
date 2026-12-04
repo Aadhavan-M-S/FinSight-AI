@@ -30,3 +30,4 @@
 .benchmark-counts{display:flex;flex-wrap:wrap;gap:8px}
 .benchmark-counts span{padding:7px 9px;border-radius:7px;background:#eef4eb;font-size:.83rem}
 .benchmark caption{text-align:left;padding:8px 0;color:#53685b;font-size:.84rem}
+.agent-answer{white-space:pre-wrap;overflow-wrap:anywhere}

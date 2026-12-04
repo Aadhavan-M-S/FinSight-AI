@@ -16,18 +16,19 @@
 - **Where questions help** — Revenue Drivers answers questions about the selected breakdown. Filing Change Tracker retrieves before-and-after passages from the selected filings. Both use local code and cite the source PDF.
 - **Evaluation isolation** — The evaluator keeps publisher reference answers, relevance labels, and reference programs out of model input. Benchmark records and runs have their own local storage. [Benchmark guide](docs/BENCHMARKS.md)
 
-## How we plan to build the agents
+## How the agents work
 
-- **One app, four task pipelines** — The current sections run fixed workflows. Each planned agent will run independently when selected. The first three reuse the PDF index. Retrieval Evaluation uses the benchmark corpus.
-- **Tool decisions** — Each agent gets its own tools. Groq can use a tool result to decide what to check next. The backend limits tool calls and filing access, calculates with Decimal, and verifies citations.
-- **Statement Check Agent** — Run reconciliation from the form. Investigate gaps using disclosed exchange-rate effects, restricted cash, and units. Test a zero gap, a missing input, and a genuine discrepancy.
-- **Revenue Drivers Agent** — Reconcile category totals and answer questions about growth, declines, and offsets. Test with the Apple figures and a breakdown that fails reconciliation.
-- **Filing Change Agent** — Answer questions about added, removed, revised, or moved risk disclosures. Cite both filings when available. Test a moved passage, a rewritten passage, and a topic with no matching change.
-- **Retrieval Evaluation Agent** — Run both methods on the same benchmark questions and cutoff. Inspect ranking and speed differences. Test the explanation against the measured results.
+- **One app, four task pipelines** — Picking an agent starts its own workflow. The three filing agents reuse the PDF index. Retrieval Evaluation uses the benchmark corpus.
+- **Tool decisions** — Groq can choose a follow-up tool after reading the last result. Each agent has its own allowed tools. The backend caps a review at three tool calls, runs financial arithmetic in Decimal, and displays findings from the tools with their source citations.
+- **Statement Check Agent** — Starts with reconciliation and can inspect statement rows or search same-filing notes for currency effects, restricted cash, or reporting units.
+- **Revenue Drivers Agent** — Reconciles the category totals and chooses among tools for the overall change, category contributions, rankings, and offsets.
+- **Filing Change Agent** — Searches flagged Item 1A changes, then opens the before-and-after excerpts. If a change is unclear, it can look for the topic in the original disclosures.
+- **Retrieval Evaluation Agent** — Runs the same questions and cutoff for both methods. It can compare gains, losses, and ties for a chosen metric or review ranking time. Publisher answers and relevance labels stay in the evaluator.
+- **Local fallback** — When Groq is unavailable or returns an invalid decision, the app labels the deterministic result as local. Agent tool activity shows which actions actually ran.
 
 ## What we tested and measured
 
-- **Software tests** — Phase 8 passed **9/9 backend tests**. The latest filing-workflow update passed **13/13**, the frontend build, browser checks for all four workflows, and the Apple and Microsoft PDF and chat smoke test. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
+- **Software tests** — The agent update passed **18/18 backend tests**, the frontend build, and all **4/4** agent flows in Chromium. Tests exercised different tool choices for a balanced statement and a discrepancy, blocked an out-of-scope argument, and checked the local fallback. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
 - **Real filing smoke test** — Apple FY2022 revenue matched **$394.328 billion**, with a citation to PDF page **32**. FY2021 to FY2022 revenue growth matched **7.793788%** for Apple and **17.956071%** for Microsoft. Growth is `(current revenue − prior revenue) ÷ prior revenue × 100`. [Smoke test assertions](scripts/smoke.py)
 - **FinQA development split** — BM25 over publisher text and table rows, first **5** questions in release order, top **5** results each. **Recall@5 63.33%**, **Precision@5 28.00%** (7 relevant hits across 25 slots), **MRR@5 0.6500**, **nDCG@5 0.6059**.
 - **FinanceBench public release** — BM25 over each question's designated filing pages, first **3** questions in release order, top **5** pages each. **Recall@5 0%**, **Precision@5 0%** (0 relevant hits across 15 slots), **MRR@5 0**, **nDCG@5 0**.
@@ -36,7 +37,8 @@
 - **Apple FY2021 → FY2022 risk factors** — The comparison flagged **7 added, 2 removed, 33 revised, and 2 moved** passages, with **83 unchanged**. Counts are algorithm output for one filing pair. The supply-chain follow-up returned source evidence from both years.
 - **Retrieval Lab browser smoke** — First **5** public FinanceBench questions, cutoff **5**, whole-page BM25 vs 160-word passages with 40-word overlap. Both returned **1 relevant hit across 25 slots** (**4% precision**, **20% recall**). That page moved from rank **5** to **1**, raising **MRR 0.0400 → 0.2000** and **nDCG 0.0774 → 0.2000**. All **5/5** pairs scored.
 - **Retrieval Lab expanded check** — First **30** public FinanceBench questions, with the same methods and top **5** pages. All **30/30** pairs scored. Both had **16.67% recall** and **3.33% precision** (**5 hits across 150 slots**). MRR moved **0.1233 → 0.1278**, nDCG **0.1339 → 0.1377**, and mean ranking time **64.0 → 175.1 ms**. On this sample the smaller passages ranked evidence slightly better while taking about **2.7×** as long. [Lab protocol](docs/BENCHMARKS.md#retrieval-lab)
-- **What the numbers cover** — These scores measure retrieval on samples in publisher order. Agent tool selection, live Groq answer accuracy, numeric accuracy on benchmark predictions, and citation precision still need evaluation. [Evaluation protocols](docs/BENCHMARKS.md)
+- **Agent browser check** — The Apple offset was **19.01%** and opened PDF page **40**. The filing agent cited both years. Retrieval Evaluation reran the first **5** public FinanceBench questions at cutoff **5** with **5/5** scored pairs and reproduced the earlier rank scores using whole-page and shorter-passage BM25. Mean ranking time in this run was **59.6 → 87.0 ms**.
+- **What the numbers cover** — The retrieval scores cover samples in publisher order. The agent tests used a simulated Groq transport with real local tool execution. Live tool selection and answer accuracy, numeric accuracy on benchmark predictions, and citation precision still need measurement. [Evaluation protocols](docs/BENCHMARKS.md)
 
 ## How we calculate the scores
 

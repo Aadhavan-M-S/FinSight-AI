@@ -1,5 +1,12 @@
 # Implementation progress
 
+## Task-specific agents
+
+- Added separate tool sets for statement investigation, revenue analysis, filing changes, and retrieval evaluation. Groq selects bounded actions and findings. The existing calculations, PDF excerpts, and benchmark scorer supply the displayed results.
+- Revenue and filing comparisons support free-form follow-ups. Statement checks and the retrieval comparison start from form submissions. Results show which tools ran and whether the review used Groq or its local fallback.
+- The 18-test backend suite and frontend production build passed. Agent tests exercised tool selection, rejected out-of-scope arguments and invalid finding references, and verified fallback output and benchmark label isolation.
+- Headless Chromium exercised all four agents against real Apple filings and an actual five-question FinanceBench run. It verified the 19.01% offset and cited PDF page, both years of filing citations, paired retrieval metrics, and mobile navigation. Groq decisions were supplied via a test transport. Live Groq inference remains unverified in this Cloud setup.
+
 ## Filing analysis and Retrieval Lab
 
 - Statement Checks reconciles primary balance sheet and cash flow figures using Decimal and the reported rounding precision. Revenue Drivers attributes revenue changes using product or services disclosures that agree with both primary revenue totals.

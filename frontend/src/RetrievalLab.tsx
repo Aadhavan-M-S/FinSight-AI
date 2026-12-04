@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, apiRoot, json } from './api'
+import { AgentReview, type AgentAnswer } from './AgentReview'
 import { running, score, type Dataset, type Finding, type Page, type Run } from './benchmarks'
 import './benchmark.css'
 
 type RankedPage = { id: string; page: number | null; document: string; excerpt: string }
 type Rankings = { baseline: RankedPage[]; variant: RankedPage[] }
+type ReviewState = { busy?: boolean; result?: AgentAnswer; error?: string }
 const LAB_RUNS = '/evaluations?task=retrieval_lab'
 const PAGE_SIZE = 10
 const names: Record<string, string> = { windows: 'BM25 with shorter passages', hybrid: 'Hybrid with reranking' }
@@ -25,8 +27,11 @@ export default function RetrievalLab({ goBenchmarks }: { goBenchmarks: () => voi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [reviewTarget, setReviewTarget] = useState('')
+  const [reviews, setReviews] = useState<Record<string, ReviewState>>({})
   const installed = dataset?.installations.some(item => item.split === 'open_source')
   const selectedRun = runs.find(run => run.id === selected) ?? runs[0]
+  const selectedReview = selectedRun ? reviews[selectedRun.id] : undefined
   const active = runs.some(run => running(run.state))
 
   const refresh = useCallback(async () => {
@@ -42,12 +47,29 @@ export default function RetrievalLab({ goBenchmarks }: { goBenchmarks: () => voi
     return () => clearInterval(timer)
   }, [active, refresh])
 
+  const requestReview = useCallback(async (id: string) => {
+    setReviews(current => ({ ...current, [id]: { busy: true } }))
+    try {
+      const result = await api<AgentAnswer>('/evaluations/' + id + '/agent-review', { method: 'POST' })
+      setReviews(current => ({ ...current, [id]: { result } }))
+    } catch (err) {
+      setReviews(current => ({ ...current, [id]: { error: (err as Error).message } }))
+    }
+  }, [])
+  useEffect(() => {
+    const run = runs.find(item => item.id === reviewTarget)
+    if (!run || running(run.state)) return
+    setReviewTarget('')
+    void requestReview(run.id)
+  }, [runs, reviewTarget, requestReview])
+
   async function start(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('')
     try {
       const result = await api<Run>('/evaluations/lab', json('POST', { variant, limit, top_k: topK }))
       setRuns(current => [result, ...current.filter(run => run.id !== result.id)])
       setSelected(result.id)
+      setReviewTarget(result.id)
       await refresh()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
@@ -80,6 +102,15 @@ export default function RetrievalLab({ goBenchmarks }: { goBenchmarks: () => voi
         </option>)}
       </select></label>
       {selectedRun && <LabResult key={selectedRun.id} run={selectedRun} refresh={refresh}/>}
+      {selectedRun && !running(selectedRun.state) && <section className="benchmark-record">
+        <h3>Retrieval review</h3>
+        {selectedReview?.result ? <AgentReview result={selectedReview.result}/> :
+          <button className="outline" disabled={selectedReview?.busy || reviewTarget === selectedRun.id}
+            onClick={() => void requestReview(selectedRun.id)}>
+            {selectedReview?.busy ? 'Reviewing scores…' : 'Review with agent'}
+          </button>}
+        {selectedReview?.error && <p className="notice error" role="alert">{selectedReview.error}</p>}
+      </section>}
     </section>}
   </>
 }

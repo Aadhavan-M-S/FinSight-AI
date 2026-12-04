@@ -49,14 +49,16 @@ After pulling Phase 8, rerun the locked backend installation and restart both se
 
 Select **Run evaluation** within an installed split. BM25 retrieval runs work locally without an API key. Supported numerical and QA tasks use your configured Groq key, with a small request budget. Open **Evaluation runs** to inspect evidence, predictions, references, and export JSON or CSV. [Dataset details and evaluation protocols](docs/BENCHMARKS.md)
 
-## Filing analysis
+## Financial research agents
 
-- **Statement Checks** reconciles the balance sheet and cash roll-forward for a selected filing and fiscal year. Inspect the calculated difference, rounding tolerance, and source figures.
-- **Revenue Drivers** builds a waterfall using a filing's product or services disclosure. It checks the breakdown against both reported revenue totals and supports questions about contributions and declines.
-- **Filing Change Tracker** compares Item 1A risk factors from two SEC filings for the same company. Filter added, removed, revised, and moved passages, then ask for before-and-after evidence on a topic.
-- **Retrieval Lab** compares whole-page BM25 with shorter passages or hybrid retrieval and reranking. Install the FinanceBench public split in Benchmark Library first. [Comparison protocol](docs/BENCHMARKS.md#retrieval-lab)
+- **Statement Check Agent** reconciles the balance sheet and cash roll-forward for a selected fiscal year. It can inspect input rows and find filing excerpts relevant to gaps.
+- **Revenue Drivers Agent** checks a product or services breakdown against both reported revenue totals. Ask about contributions, declines, totals, and offsets after calculating the drivers.
+- **Filing Change Agent** compares Item 1A from two SEC filings for the same company. Ask about a topic to search flagged changes and check the source passages.
+- **Retrieval Evaluation Agent** runs a paired comparison on the FinanceBench public split and reviews ranking and timing differences. Install the split in Benchmark Library first. [Comparison protocol](docs/BENCHMARKS.md#retrieval-lab)
 
-The filing tools reuse the existing PDF index and source viewer. Their analysis and scoped follow-ups run locally without a Groq key. Your existing Groq setup continues to power qualitative Document chat and Multi-document research. Use **Reprocess** in Document library to refresh an older filing's extraction when source rows are missing.
+Each agent has its own tools and uses the existing Groq configuration to decide what to check. The backend calculates the figures and supplies the citations. Open **Agent tool activity** on a result to see which actions ran. With the mock provider, a missing key, or a provider error, the result shows the local calculation or evidence lookup and labels it **Local tool activity**.
+
+The filing tools share the PDF index and viewer. Use **Reprocess** in Document library to refresh an older filing's extraction when source rows are missing.
 
 ## Verify
 

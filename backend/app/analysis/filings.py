@@ -182,20 +182,32 @@ def compare_risks(db, earlier, later):
     }
 
 
-def change_answer(result, question):
+def matching_changes(result, question, limit=3, status=None):
     differences = result["changes"]
+    if status:
+        differences = [
+            item
+            for item in differences
+            if item["status"] == status or (status == "moved" and item["moved"])
+        ]
     keywords = [word for word in words(question) if word not in QUESTION_WORDS and not word.isdecimal()]
-    if keywords:
-        grouped = {
-            str(i): " ".join(
-                " ".join(words(source["text"])) for source in (item["before"], item["after"]) if source
-            )
-            for i, item in enumerate(differences)
-        }
-        ranked = lexical_ranking(" ".join(keywords), grouped, 3)
-        selected = [differences[int(key)] for key in ranked]
-    else:
-        selected = differences[:3]
+    if not keywords:
+        return differences[:limit]
+    grouped = {
+        str(i): " ".join(
+            " ".join(words(source["text"])) for source in (item["before"], item["after"]) if source
+        )
+        for i, item in enumerate(differences)
+    }
+    ranked = lexical_ranking(" ".join(keywords), grouped, limit)
+    return [differences[int(key)] for key in ranked]
+
+
+def change_answer(result, question):
+    return describe_changes(result, matching_changes(result, question))
+
+
+def describe_changes(result, selected):
     if not selected:
         return {
             "answer": "No flagged risk-factor passage matched that question in the selected filings.",

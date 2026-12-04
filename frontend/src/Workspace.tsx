@@ -22,10 +22,10 @@ const navigation = [
   { id: 'compare', title: 'Company comparison', icon: ChartNoAxesCombined, description: 'Compare source-linked figures across companies and fiscal years.' },
   { id: 'history', title: 'Research history', icon: History, description: 'Find and reopen your saved conversations.' },
   { id: 'benchmarks', title: 'Benchmark Library', icon: FlaskConical, description: 'Explore publisher datasets and measure performance on controlled financial tasks.' },
-  { id: 'statement-checks', title: 'Statement Checks', icon: ListChecks, description: 'Reconcile reported balance sheet and cash flow totals.' },
-  { id: 'revenue-drivers', title: 'Revenue Drivers', icon: TrendingUp, description: 'See how disclosed product and service categories contributed to a change in revenue.' },
-  { id: 'filing-changes', title: 'Filing Change Tracker', icon: Split, description: 'Compare changes to risk disclosures across filings from the same company.' },
-  { id: 'retrieval-lab', title: 'Retrieval Lab', icon: Search, description: 'Compare two retrieval methods on the same filing questions.' },
+  { id: 'statement-checks', title: 'Statement Check Agent', icon: ListChecks, description: 'Reconcile balance sheet and cash flow totals and investigate gaps.' },
+  { id: 'revenue-drivers', title: 'Revenue Drivers Agent', icon: TrendingUp, description: 'Investigate how product and service categories drove a change in revenue.' },
+  { id: 'filing-changes', title: 'Filing Change Agent', icon: Split, description: 'Investigate changes to risk disclosures across two filings.' },
+  { id: 'retrieval-lab', title: 'Retrieval Evaluation Agent', icon: Search, description: 'Compare and review two retrieval methods on the same benchmark questions.' },
 ] as const
 type Page = typeof navigation[number]['id']
 const reportName = (report: Report) => report.company_name || report.filename

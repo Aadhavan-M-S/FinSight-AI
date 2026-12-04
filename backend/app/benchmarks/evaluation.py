@@ -15,6 +15,7 @@ import pymupdf
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+from ..agents.retrieval import investigate_retrieval
 from ..config import settings
 from ..database import now, uid
 from ..generation import GroqProvider, ProviderError
@@ -494,6 +495,24 @@ def runs(
 @router.get("/{run_id}")
 def run(run_id: str):
     return summaries([lookup(run_id)])[0]
+
+
+@router.post("/{run_id}/agent-review")
+def review_lab(run_id: str):
+    comparison = run(run_id)
+    if comparison["task"] != "retrieval_lab":
+        raise HTTPException(422, "Select a Retrieval Lab comparison.")
+    if comparison["state"] in {"queued", "running"}:
+        raise HTTPException(409, "Wait for the comparison to finish before reviewing it.")
+    with store.connect() as db:
+        pairs = [
+            json.loads(row[0])
+            for row in db.execute(
+                "SELECT json_extract(payload, '$.metrics') FROM predictions WHERE run_id=? AND state='scored'",
+                (run_id,),
+            )
+        ]
+    return investigate_retrieval(comparison, pairs)
 
 
 @router.post("/{run_id}/cancel", status_code=202)

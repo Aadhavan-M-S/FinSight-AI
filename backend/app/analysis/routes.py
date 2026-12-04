@@ -5,9 +5,12 @@ from decimal import Decimal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from ..agents.filing import investigate_filing
+from ..agents.revenue import investigate_revenue
+from ..agents.statement import investigate_statements
 from ..database import Session
 from ..retrieval import scoped_documents
-from .filings import change_answer, compare_risks
+from .filings import compare_risks
 from .statements import AnalysisUnavailable, revenue_bridge, statement_checks
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -61,7 +64,8 @@ def analysis_session():
 def run_checks(request: Reference):
     with analysis_session() as db:
         document = scoped_documents(db, [request.document_id])[request.document_id]
-        return statement_checks(db, document, request.year)
+        result = statement_checks(db, document, request.year)
+    return {**result, "review": investigate_statements(result, request.document_id)}
 
 
 @router.post("/revenue-drivers")
@@ -130,7 +134,8 @@ def revenue_answer(result, question):
 
 @router.post("/revenue-drivers/ask")
 def ask_bridge(request: RevenueQuestion):
-    return revenue_answer(run_bridge(request), request.question)
+    bridge = run_bridge(request)
+    return investigate_revenue(bridge, request.question, lambda: revenue_answer(bridge, request.question))
 
 
 @router.post("/filing-changes")
@@ -142,4 +147,6 @@ def run_changes(request: FilingPair):
 
 @router.post("/filing-changes/ask")
 def ask_changes(request: FilingQuestion):
-    return change_answer(run_changes(request), request.question)
+    return investigate_filing(
+        run_changes(request), [request.earlier_id, request.later_id], request.question
+    )
