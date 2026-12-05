@@ -48,9 +48,16 @@
 - **Answer and numeric accuracy** — Average the match score over eligible questions. Exact match checks normalized text. FinQA-style numeric scoring normalizes units and scales, then compares execution values to **five decimal places**. [Scoring code](backend/app/benchmarks/scoring.py)
 - **Citation precision** — Divide cited IDs that were both supplied to the model and annotated as relevant by all unique IDs the model cited. Citation recall divides those same valid IDs by all annotated relevant IDs. [Evaluation code](backend/app/benchmarks/evaluation.py)
 
+## How we fixed small talk in Document chat
+
+- **Problem** — Typing “hi” sent a greeting through the filing-question path. The evidence check returned an error because the greeting had no claim to verify.
+- **Current fix** — Before retrieval, the chat backend normalizes capitalization, spacing, and punctuation and checks the whole message for a known greeting, check-in, or thank-you. A match gets a local reply. “Hi, what was Apple’s revenue in FY2022?” still goes through the normal filing-question path. [Chat code](backend/app/chat.py)
+- **Follow-up context** — We save casual replies in chat history and skip the small-talk turns when looking up the previous research question. After “Thanks,” a question like “How much did it grow?” still refers to revenue.
+- **How we checked it** — All **18 backend tests** passed. In a smoke test with Apple’s FY2022 10-K, the greeting and check-ins got local replies, revenue returned **$394.328B** with PDF page **32**, and a follow-up after “Thanks” returned **7.793788%** year-over-year growth. [Workflow tests](backend/tests/test_workflow.py)
+- **Possible next step** — Send general messages directly to Groq without PDF excerpts. For example, “What does gross margin mean?” could get a general explanation, while “What was Apple’s gross margin in FY2022?” would use the filing. Direct Groq replies for general messages are still a proposal.
+
 ## What we fixed and what to check next
 
-- **A greeting got an evidence error** — Document chat now greets the user, suggests a filing question, and replies locally to simple check-ins and thanks. Those messages stay in the chat history, and financial follow-ups use the most recent research topic.
 - **Native browser writes failed with HTTP 403** — Vite rewrote the request host, so FastAPI rejected the request. We preserved the browser host. Benchmark run creation and PDF upload passed afterward, and cross-origin writes still returned **403**. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
 - **Revenue could be confused with segment figures** — We prioritize figures from primary financial statements when resolving facts. The Apple and Microsoft smoke test checks the resulting values and growth. [Financial reasoning](docs/FINANCIAL_REASONING.md)
 - **PDF extraction stalled on spaced percentages** — The old row matcher could spend minutes on one malformed line. We now read the expected number of cells in order and reject leftover text. Apple FY2021 indexed successfully afterward.
