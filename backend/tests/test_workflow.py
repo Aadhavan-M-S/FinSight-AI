@@ -109,7 +109,15 @@ def test_scoped_pdf_to_answer():
         assert {source["document_id"] for source in revenue["citations"]} == {first}
         greeting = ask(single, "Hi!")
         assert greeting["answer_type"] == "greeting" and greeting["provider"] == "local"
-        assert greeting["answer"].startswith("Hi!") and not greeting["citations"]
+        assert greeting["answer"].startswith("Hi! How are you?") and not greeting["citations"]
+        for question, expected in (
+            ("Hey, how are you?", "I'm ready to help"),
+            ("I’m good!", "Glad to hear it"),
+            ("Thank you!", "You're welcome"),
+        ):
+            reply = ask(single, question)
+            assert reply["answer_type"] == "small_talk" and reply["provider"] == "local"
+            assert reply["answer"].startswith(expected) and not reply["citations"]
         assert (
             ask(single, "How much did it grow compared with the previous year?")["numeric_answer"] == "20"
         )
@@ -127,7 +135,7 @@ def test_scoped_pdf_to_answer():
             client.get(f"{API}/evidence/{outside['id']}", params={"session_id": single}).status_code == 404
         )
         assert client.get(f"{API}/evidence/{outside['id']}", params={"session_id": sid}).status_code == 200
-        assert len(client.get(f"{API}/chat/sessions/{single}/messages").json()) == 10
+        assert len(client.get(f"{API}/chat/sessions/{single}/messages").json()) == 16
         assert (
             client.patch(f"{API}/chat/sessions/{single}", json={"document_ids": [second]}).status_code
             == 200

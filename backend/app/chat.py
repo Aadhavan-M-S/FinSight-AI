@@ -1,11 +1,12 @@
 import logging
 import re
 from decimal import Decimal, DecimalException
+from itertools import islice
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from .config import settings
 from .database import Session, now, transaction
@@ -28,7 +29,20 @@ GREETINGS = (
     "good afternoon",
     "good evening",
 )
-GREETING_PUNCTUATION = " \t\r\n,.!?"
+COURTESY_REPLIES = {
+    **dict.fromkeys(
+        ("how are you", "how are you doing", "hi how are you", "hello how are you", "hey how are you"),
+        "I'm ready to help, thanks for asking! What would you like to know about your filings?",
+    ),
+    **dict.fromkeys(
+        ("i'm good", "i am good", "i'm doing well", "good thanks"),
+        "Glad to hear it! What would you like to look up in your filings?",
+    ),
+    **dict.fromkeys(
+        ("thanks", "thank you", "thanks a lot"),
+        "You're welcome! Feel free to ask me anything else about your filings.",
+    ),
+}
 STATUS = {
     "insufficient_evidence": "The selected documents do not provide enough evidence to answer this question.",
     "conflicting_evidence": "The selected disclosures contain conflicting or differently defined figures.",
@@ -445,12 +459,38 @@ def verify_citations(db, documents, response):
     return response
 
 
+def casual_reply(question):
+    phrase = " ".join(re.sub(r"[,.!?]+", " ", question.casefold().replace("’", "'")).split())
+    if phrase in GREETINGS:
+        return (
+            "greeting",
+            "Hi! How are you? Ask me anything about your filings, like “What was revenue in the latest fiscal year?”",
+        )
+    if phrase in COURTESY_REPLIES:
+        return "small_talk", COURTESY_REPLIES[phrase]
+    return None
+
+
+def recent_questions(db, identifier):
+    prior = db.scalars(
+        select(ChatMessage.content)
+        .where(ChatMessage.session_id == identifier, ChatMessage.role == "user")
+        .order_by(ChatMessage.created_at.desc())
+        .execution_options(yield_per=16)
+    )
+    research_questions = (text for text in prior if casual_reply(text) is None)
+    recent = list(islice(research_questions, 4))
+    recent.reverse()
+    return recent
+
+
 def respond(db, question, history, documents):
-    if question.lower().strip(GREETING_PUNCTUATION) in GREETINGS:
+    if reply := casual_reply(question):
+        reply_type, message = reply
         return answer(
             "answered",
-            answer="Hi! Ask me about the selected filings. For example, “What was revenue in the latest fiscal year?”",
-            answer_type="greeting",
+            answer=message,
+            answer_type=reply_type,
             provider="local",
         )
     metric, operation, years = plan(question, history)
@@ -511,25 +551,7 @@ def query(identifier: str, body: Question):
         scope = list(session.document_ids)
         documents = verify_scope(db, session.mode, scope)
         versions = {key: document.extraction_version for key, document in documents.items()}
-        history = list(
-            reversed(
-                list(
-                    db.scalars(
-                        select(ChatMessage.content)
-                        .where(
-                            ChatMessage.session_id == identifier,
-                            ChatMessage.role == "user",
-                            func.lower(func.trim(ChatMessage.content, GREETING_PUNCTUATION)).not_in(
-                                GREETINGS
-                            ),
-                        )
-                        .order_by(ChatMessage.created_at.desc())
-                        .limit(4)
-                    )
-                )
-            )
-        )
-        response = respond(db, body.question, history, documents)
+        response = respond(db, body.question, recent_questions(db, identifier), documents)
     with transaction() as db:
         session = get_session(db, identifier)
         if session.document_ids != scope:
