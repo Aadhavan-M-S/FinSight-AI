@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .config import settings
 from .database import Session, now, transaction
@@ -17,6 +17,18 @@ from .retrieval import SearchRequest, scoped_documents, search
 router = APIRouter(prefix="/chat/sessions", tags=["chat"])
 logger = logging.getLogger("finsight.chat")
 Mode = Literal["single", "research"]
+GREETINGS = (
+    "hi",
+    "hey",
+    "hello",
+    "hi there",
+    "hey there",
+    "hello there",
+    "good morning",
+    "good afternoon",
+    "good evening",
+)
+GREETING_PUNCTUATION = " \t\r\n,.!?"
 STATUS = {
     "insufficient_evidence": "The selected documents do not provide enough evidence to answer this question.",
     "conflicting_evidence": "The selected disclosures contain conflicting or differently defined figures.",
@@ -434,6 +446,13 @@ def verify_citations(db, documents, response):
 
 
 def respond(db, question, history, documents):
+    if question.lower().strip(GREETING_PUNCTUATION) in GREETINGS:
+        return answer(
+            "answered",
+            answer="Hi! Ask me about the selected filings. For example, “What was revenue in the latest fiscal year?”",
+            answer_type="greeting",
+            provider="local",
+        )
     metric, operation, years = plan(question, history)
     selected_companies = {document.company_id for document in documents.values()}
     if any(
@@ -500,6 +519,9 @@ def query(identifier: str, body: Question):
                         .where(
                             ChatMessage.session_id == identifier,
                             ChatMessage.role == "user",
+                            func.lower(func.trim(ChatMessage.content, GREETING_PUNCTUATION)).not_in(
+                                GREETINGS
+                            ),
                         )
                         .order_by(ChatMessage.created_at.desc())
                         .limit(4)

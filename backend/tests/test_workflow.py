@@ -104,9 +104,12 @@ def test_scoped_pdf_to_answer():
             response.raise_for_status()
             return response.json()["assistant"]["details"]
 
-        revenue = ask(single, "What was the revenue in FY2024?")
+        revenue = ask(single, "Hi, what was the revenue in FY2024?")
         assert revenue["numeric_answer"] == "120000000", revenue
         assert {source["document_id"] for source in revenue["citations"]} == {first}
+        greeting = ask(single, "Hi!")
+        assert greeting["answer_type"] == "greeting" and greeting["provider"] == "local"
+        assert greeting["answer"].startswith("Hi!") and not greeting["citations"]
         assert (
             ask(single, "How much did it grow compared with the previous year?")["numeric_answer"] == "20"
         )
@@ -124,7 +127,7 @@ def test_scoped_pdf_to_answer():
             client.get(f"{API}/evidence/{outside['id']}", params={"session_id": single}).status_code == 404
         )
         assert client.get(f"{API}/evidence/{outside['id']}", params={"session_id": sid}).status_code == 200
-        assert len(client.get(f"{API}/chat/sessions/{single}/messages").json()) == 8
+        assert len(client.get(f"{API}/chat/sessions/{single}/messages").json()) == 10
         assert (
             client.patch(f"{API}/chat/sessions/{single}", json={"document_ids": [second]}).status_code
             == 200

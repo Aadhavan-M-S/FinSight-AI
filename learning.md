@@ -50,6 +50,7 @@
 
 ## What we fixed and what to check next
 
+- **A greeting got an evidence error** — Document chat now replies locally to a standalone greeting and offers a sample question. A greeting between financial questions leaves follow-up context on the previous research topic.
 - **Native browser writes failed with HTTP 403** — Vite rewrote the request host, so FastAPI rejected the request. We preserved the browser host. Benchmark run creation and PDF upload passed afterward, and cross-origin writes still returned **403**. [Verification record](docs/IMPLEMENTATION_PROGRESS.md)
 - **Revenue could be confused with segment figures** — We prioritize figures from primary financial statements when resolving facts. The Apple and Microsoft smoke test checks the resulting values and growth. [Financial reasoning](docs/FINANCIAL_REASONING.md)
 - **PDF extraction stalled on spaced percentages** — The old row matcher could spend minutes on one malformed line. We now read the expected number of cells in order and reject leftover text. Apple FY2021 indexed successfully afterward.
