@@ -33,7 +33,7 @@ npm.cmd run dev -- --host 127.0.0.1
 
 On macOS with the system Bash, you can also use two terminals. From `backend/`, run `uv sync --locked --group neural --python 3.12`, then `.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. From `frontend/`, run `npm ci`, then `npm run dev -- --host 127.0.0.1`.
 
-Once both services are running, open [localhost:5173](http://localhost:5173). Upload a text-based annual report in **Document library**, wait for **Ready**, and open **Document chat**. A question about the report's disclosed risks exercises Groq generation.
+Once both services are running, open [localhost:5173](http://localhost:5173). Upload a text-based annual report in **Document library**, wait for **Ready**, and open **Document chat**. Try “What does gross margin mean?” for a general Groq answer and ask about the report’s disclosed risks for a cited answer from the filing.
 
 FastAPI listens on loopback port 8000, with interactive API documentation at `/docs`. SQLite, PDF files, and FAISS indexes are stored in the ignored `data/` directory by default. Run a single backend process for this local deployment.
 

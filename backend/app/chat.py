@@ -1,7 +1,6 @@
 import logging
 import re
 from decimal import Decimal, DecimalException
-from itertools import islice
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -43,6 +42,29 @@ COURTESY_REPLIES = {
         "You're welcome! Feel free to ask me anything else about your filings.",
     ),
 }
+DOCUMENT_REQUEST = re.compile(
+    r"\b(?:this|these|selected|uploaded|attached|my|our)\s+(?:\w+\s+){0,2}"
+    r"(?:reports?|filings?|documents?|pdfs?|10-k)\b|"
+    r"\b(?:according to|from|in)\s+(?:the|this|these|my|our)\s+(?:\w+\s+){0,2}"
+    r"(?:reports?|filings?|documents?|pdfs?|10-k)\b|"
+    r"\b(?:pdf page|page\s+\d+|item\s+1a|cite (?:the )?(?:filing|document|report))\b",
+    re.I,
+)
+COMPANY_DISCLOSURE = re.compile(
+    r"\b(?:reported|disclosed|risk factors?|risk exposure|expenses?|cash flow|debt|dividends?|"
+    r"spent|spend|r&d|cost of sales|financial results|balance sheet|auditor)\b",
+    re.I,
+)
+REPORTED_AMOUNT = re.compile(
+    r"\b(?:what (?:was|were)|how much (?:did|was|were|has|had)|latest|reported|actual|fiscal year)\b", re.I
+)
+RESEARCH_REFERENCE = re.compile(
+    r"\b(?:previous|prior|last) (?:fiscal )?year\b|"
+    r"\b(?:how much did (?:it|they)|what about (?:it|them)|what does that mean|where is that|"
+    r"what else did they)\b",
+    re.I,
+)
+TOPIC_REFERENCE = re.compile(r"\b(?:it|they|that|this|those|previous|prior|example|more detail)\b", re.I)
 STATUS = {
     "insufficient_evidence": "The selected documents do not provide enough evidence to answer this question.",
     "conflicting_evidence": "The selected disclosures contain conflicting or differently defined figures.",
@@ -473,32 +495,79 @@ def casual_reply(question):
 
 def recent_questions(db, identifier):
     prior = db.scalars(
-        select(ChatMessage.content)
+        select(ChatMessage)
         .where(ChatMessage.session_id == identifier, ChatMessage.role == "user")
         .order_by(ChatMessage.created_at.desc())
         .execution_options(yield_per=16)
     )
-    research_questions = (text for text in prior if casual_reply(text) is None)
-    recent = list(islice(research_questions, 4))
-    recent.reverse()
-    return recent
+    # Keep continuity with the immediately preceding topic and gather filing turns separately.
+    recent = []
+    recent_general = None
+    for message in prior:
+        if casual_reply(message.content):
+            continue
+        if (message.details or {}).get("route") == "general":
+            if not recent and recent_general is None:
+                recent_general = message.content
+            continue
+        recent.append(message.content)
+        if len(recent) == 4:
+            break
+    return recent[::-1], recent_general
 
 
-def respond(db, question, history, documents):
-    if reply := casual_reply(question):
-        reply_type, message = reply
+def clearly_filing(question, metric, named_companies, history, recent_general):
+    if DOCUMENT_REQUEST.search(question):
+        return True
+    if named_companies and (metric or COMPANY_DISCLOSURE.search(question)):
+        return True
+    if history and not recent_general and RESEARCH_REFERENCE.search(question):
+        return True
+    return bool(
+        metric
+        and (years_in(question) or REPORTED_AMOUNT.search(question))
+        and not (recent_general and RESEARCH_REFERENCE.search(question))
+    )
+
+
+def respond(db, question, history, documents, recent_general=None):
+    courtesy = casual_reply(question)
+    metric, operation, years = plan(question, history)
+    companies = [
+        company for company in db.scalars(select(Company)) if mentions_company(question, company.name)
+    ]
+    if (
+        settings.llm_provider == "groq"
+        and settings.groq_api_key
+        and (courtesy or not clearly_filing(question, metric, companies, history, recent_general))
+    ):
+        try:
+            follows_topic = not courtesy and TOPIC_REFERENCE.search(question)
+            routed = provider().route_chat(
+                question,
+                recent_general if follows_topic else None,
+                history[-1] if follows_topic and history and not recent_general else None,
+            )
+            if routed.route == "general":
+                return answer(
+                    "answered",
+                    answer=routed.answer,
+                    answer_type="general",
+                    limitations=["General answer from Groq."],
+                )
+        except ProviderError as error:
+            if not courtesy:
+                logger.info("The chat routing request failed: %s", error)
+    if courtesy:
+        reply_type, message = courtesy
         return answer(
             "answered",
             answer=message,
             answer_type=reply_type,
             provider="local",
         )
-    metric, operation, years = plan(question, history)
     selected_companies = {document.company_id for document in documents.values()}
-    if any(
-        company.id not in selected_companies and mentions_company(question, company.name)
-        for company in db.scalars(select(Company))
-    ):
+    if any(company.id not in selected_companies for company in companies):
         return answer(
             "insufficient_evidence",
             missing_information=["A company named in the question is outside this session's report scope."],
@@ -551,7 +620,8 @@ def query(identifier: str, body: Question):
         scope = list(session.document_ids)
         documents = verify_scope(db, session.mode, scope)
         versions = {key: document.extraction_version for key, document in documents.items()}
-        response = respond(db, body.question, recent_questions(db, identifier), documents)
+        history, recent_general = recent_questions(db, identifier)
+        response = respond(db, body.question, history, documents, recent_general)
     with transaction() as db:
         session = get_session(db, identifier)
         if session.document_ids != scope:
@@ -565,7 +635,13 @@ def query(identifier: str, body: Question):
             )
         response = verify_citations(db, documents, response)
         response["document_ids"] = scope
-        user = ChatMessage(session_id=identifier, role="user", content=body.question, created_at=now())
+        user = ChatMessage(
+            session_id=identifier,
+            role="user",
+            content=body.question,
+            details={"route": "general"} if response["answer_type"] == "general" else {},
+            created_at=now(),
+        )
         assistant = ChatMessage(
             session_id=identifier,
             role="assistant",

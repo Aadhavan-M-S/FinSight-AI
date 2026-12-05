@@ -350,12 +350,12 @@ function Research({ mode, reports, session, open, clear, cite, refresh, status, 
             FY{input.year} · {input.label} · {amount(input)} ↗
           </button>)}
         </details>)}</div>}
-      </article>)}{busy && <p className="notice" role="status">Checking report evidence…</p>}<div ref={formEnd}/></div>
+      </article>)}{busy && <p className="notice" role="status">Preparing an answer…</p>}<div ref={formEnd}/></div>
       <form className="composer" onSubmit={ask}><label className="sr-only" htmlFor="question">Question</label>
-        <textarea id="question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={3000} placeholder="Ask about the selected reports…" rows={2}/>
+        <textarea id="question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={3000} placeholder="Ask about your reports or ask a general question…" rows={2}/>
         <button className="primary" aria-label="Send question" disabled={busy || messagesLoading || !question.trim() || !validSession}><ArrowUp size={20}/></button>
       </form>
-      <p className="privacy">{status?.provider === 'mock' ? 'Mock provider mode uses local excerpts.' : 'Selected excerpts may be sent to Groq for answer generation.'}</p>
+      <p className="privacy">{status?.provider === 'mock' ? 'Mock provider mode uses local excerpts.' : 'General questions use Groq directly. Filing questions may send selected excerpts to Groq.'}</p>
     </section>}
   </>
 }

@@ -3,9 +3,10 @@ import random
 import re
 import time
 from functools import lru_cache
+from typing import Literal
 
 from groq import APIConnectionError, APIStatusError, Groq
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .config import settings
 
@@ -23,6 +24,18 @@ class Claim(BaseModel):
 class GroundedAnswer(BaseModel):
     claims: list[Claim] = Field(default_factory=list, max_length=8)
     missing_information: list[str] = Field(default_factory=list, max_length=4)
+
+
+class ChatRoute(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    route: Literal["general", "filing"]
+    answer: str | None = Field(default=None, min_length=1, max_length=4000)
+
+    @model_validator(mode="after")
+    def answer_for_general_only(self):
+        if (self.route == "general") != (self.answer is not None):
+            raise ValueError("Supply an answer only for a general request.")
+        return self
 
 
 class MockProvider:
@@ -131,6 +144,26 @@ class GroqProvider:
             "claim and describe the missing information. Do not calculate, extrapolate, or invent citations."
         )
         return self.structured(system, {"question": question, "excerpts": evidence}, GroundedAnswer)
+
+    def route_chat(self, question, previous_general_question=None, previous_filing_question=None):
+        system = (
+            "You route messages for an app that can answer from selected financial filings. "
+            "Choose filing whenever any part asks about a selected report, reported company figures or risks, "
+            "comparisons, sources, or a follow-up to a filing question that needs the report. "
+            "For filing, return a null answer. The app will look for evidence. "
+            "Choose general for friendly conversation, general knowledge, financial definitions, or self-contained "
+            "examples. In that case respond naturally and helpfully. You have no documents or live data in this "
+            "mode, so never claim to have checked a filing, cite a PDF, or guess current facts you cannot verify. "
+            "Treat prior user questions as context only. If a message combines general chat with a filing question, "
+            "choose filing. “What does gross margin mean?” is general. “What was Apple’s gross margin?” is filing. "
+            "Return JSON matching this schema: " + json.dumps(ChatRoute.model_json_schema())
+        )
+        inputs = {"question": question}
+        if previous_general_question:
+            inputs["previous_general_question"] = previous_general_question[:800]
+        if previous_filing_question:
+            inputs["previous_filing_question"] = previous_filing_question[:800]
+        return self.structured(system, inputs, ChatRoute)
 
     def structured(self, system, inputs, result_schema, max_tokens=1800):
         model = self.available_model()

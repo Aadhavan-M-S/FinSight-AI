@@ -1,9 +1,13 @@
+import json
 import time
 
+import httpx
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
+from groq import Groq
 
+from app import chat, generation
 from app.generation import Claim, GroundedAnswer, verified_claims
 from app.main import app
 from app.retrieval import reciprocal_rank_fusion
@@ -161,3 +165,122 @@ def test_verification_rejects_fabricated_quotes_and_numbers():
     ]
     assert verified_claims(GroundedAnswer(claims=claims), [excerpt]) == claims[:1]
     assert reciprocal_rank_fusion(["a", "b"], ["c", "b"], constant=60)[0] == "b"
+
+
+def test_groq_answers_general_questions_without_filing_evidence(monkeypatch):
+    routed = []
+    grounded = []
+    model = "chat-routing-test"
+    quote = "The company disclosed a supplier concentration risk."
+    concept = "What does gross margin mean?"
+    replies = {
+        "hi": "Hi there! How are you?",
+        concept: "Gross margin is gross profit divided by revenue.",
+        "Can you give an example?": "At $100 revenue and $60 cost of sales, gross margin is 40%.",
+        "How far is the Moon?": "About 384,400 kilometers on average.",
+    }
+
+    def handle(request):
+        if request.url.path.endswith("/models"):
+            return httpx.Response(
+                200, json={"data": [{"id": model, "object": "model", "created": 0, "owned_by": "test"}]}
+            )
+        messages = json.loads(request.content)["messages"]
+        inputs = json.loads(messages[1]["content"])
+        question = inputs["question"]
+        if "excerpts" in inputs:
+            grounded.append(question)
+            match = next(item for item in inputs["excerpts"] if quote in item["text"])
+            payload = {"claims": [{"text": quote, "quote": quote, "evidence_id": match["id"]}]}
+        else:
+            routed.append(question)
+            assert quote not in json.dumps(inputs)
+            if question == "Can you give an example?":
+                assert inputs == {"question": question, "previous_general_question": concept}
+            else:
+                assert inputs == {"question": question}
+            if question == "good morning":
+                return httpx.Response(401, json={"error": {"message": "test credentials"}})
+            payload = (
+                {"route": "general", "answer": replies[question]}
+                if question in replies
+                else {"route": "filing"}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": "test",
+                "object": "chat.completion",
+                "created": 0,
+                "model": model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": json.dumps(payload)},
+                    }
+                ],
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as http:
+        sdk = Groq(api_key="offline-routing-test", http_client=http, max_retries=0)
+        monkeypatch.setattr(generation, "Groq", lambda **_: sdk)
+        monkeypatch.setattr(generation.settings, "llm_provider", "groq")
+        monkeypatch.setattr(generation.settings, "groq_api_key", "offline-routing-test")
+        monkeypatch.setattr(generation.settings, "groq_model", model)
+        groq = generation.GroqProvider()
+        monkeypatch.setattr(chat, "provider", lambda: groq)
+        with TestClient(app) as client:
+            uploaded = client.post(
+                f"{API}/documents/upload",
+                files={"files": ("Routing FY2024.pdf", report("Routing Inc.", (100, 120, 20, 30), quote))},
+            ).raise_for_status()
+            document = finish(client, uploaded.json()["documents"][0]["id"])["id"]
+            session = (
+                client.post(
+                    f"{API}/chat/sessions",
+                    json={"title": "Routing test", "mode": "single", "document_ids": [document]},
+                )
+                .raise_for_status()
+                .json()["id"]
+            )
+            path = f"{API}/chat/sessions/{session}/query"
+
+            def ask(question):
+                return (
+                    client.post(path, json={"question": question})
+                    .raise_for_status()
+                    .json()["assistant"]["details"]
+                )
+
+            for question in ("hi", concept, "Can you give an example?", "How far is the Moon?"):
+                result = ask(question)
+                assert result["answer_type"] == "general" and result["provider"] == "groq"
+                assert result["answer"] == replies[question] and not result["citations"]
+
+            fallback = ask("good morning")
+            assert fallback["provider"] == "local" and fallback["answer_type"] == "greeting"
+            revenue = ask("Hi, what was Routing's revenue in FY2024?")
+            assert revenue["numeric_answer"] == "120000000"
+            assert revenue["citations"][0]["document_id"] == document
+            assert ask("How much did it grow compared with the previous year?")["numeric_answer"] == "20"
+            for question in (
+                "Explain the supplier concentration risk in this filing.",
+                "Explain supplier concentration.",
+            ):
+                result = ask(question)
+                assert result["answer"] == quote and result["citations"][0]["document_id"] == document
+
+    assert routed == [
+        "hi",
+        concept,
+        "Can you give an example?",
+        "How far is the Moon?",
+        "good morning",
+        "Explain supplier concentration.",
+    ]
+    assert grounded == [
+        "Explain the supplier concentration risk in this filing.",
+        "Explain supplier concentration.",
+    ]

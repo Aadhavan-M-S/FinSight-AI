@@ -51,10 +51,10 @@
 ## How we fixed small talk in Document chat
 
 - **Problem** — Typing “hi” sent a greeting through the filing-question path. The evidence check returned an error because the greeting had no claim to verify.
-- **Current fix** — Before retrieval, the chat backend normalizes capitalization, spacing, and punctuation and checks the whole message for a known greeting, check-in, or thank-you. A match gets a local reply. “Hi, what was Apple’s revenue in FY2022?” still goes through the normal filing-question path. [Chat code](backend/app/chat.py)
-- **Follow-up context** — We save casual replies in chat history and skip the small-talk turns when looking up the previous research question. After “Thanks,” a question like “How much did it grow?” still refers to revenue.
-- **How we checked it** — All **18 backend tests** passed. In a smoke test with Apple’s FY2022 10-K, the greeting and check-ins got local replies, revenue returned **$394.328B** with PDF page **32**, and a follow-up after “Thanks” returned **7.793788%** year-over-year growth. [Workflow tests](backend/tests/test_workflow.py)
-- **Possible next step** — Send general messages directly to Groq without PDF excerpts. For example, “What does gross margin mean?” could get a general explanation, while “What was Apple’s gross margin in FY2022?” would use the filing. Direct Groq replies for general messages are still a proposal.
+- **First fix** — We recognized standalone greetings and courtesies before retrieval and replied locally. Those replies now serve as a fallback when Groq is unavailable. [Chat code](backend/app/chat.py)
+- **Current fix** — Groq answers general questions such as “What does gross margin mean?” before any PDF search. The request carries no file excerpts. Explicit filing questions go straight to the existing evidence path. For ambiguous requests, Groq can send the question to filing research. [Chat routing](docs/RETRIEVAL.md#chat-routing)
+- **Follow-up context** — General and filing replies share the visible chat. The app tracks research questions separately so “Thanks” or a general question does not replace the latest research topic.
+- **How we checked it** — All **19 backend tests** passed. A simulated Groq transport verified that general requests contained no filing evidence and that filing answers used real source citations. The Apple FY2022 browser check confirmed **$394.328B** on PDF page **32** and a **7.793788%** growth follow-up after “Thanks”. [Workflow tests](backend/tests/test_workflow.py)
 
 ## What we fixed and what to check next
 
